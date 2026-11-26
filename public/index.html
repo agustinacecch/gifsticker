@@ -1,0 +1,291 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Sticker Pack Maker</title>
+<style>
+  :root {
+    --bg: #0f1418; --panel: #172026; --panel2: #1e2a31; --line: #2a3840;
+    --text: #e8eef1; --muted: #8da0aa; --accent: #25d366; --accent-ink: #062b14;
+    --warn: #f5b942; --err: #ff6b6b; --radius: 14px;
+  }
+  * { box-sizing: border-box; }
+  body { margin: 0; font: 15px/1.45 system-ui, -apple-system, "Segoe UI", Roboto, sans-serif; background: var(--bg); color: var(--text); }
+  main { max-width: 980px; margin: 0 auto; padding: 20px 16px 60px; }
+  header { display: flex; align-items: center; gap: 12px; margin-bottom: 18px; }
+  header .logo { width: 42px; height: 42px; border-radius: 12px; background: var(--accent); display: grid; place-items: center; font-size: 22px; }
+  h1 { font-size: 20px; margin: 0; }
+  header p { margin: 0; color: var(--muted); font-size: 13px; }
+  h2 { font-size: 15px; margin: 0 0 12px; letter-spacing: .2px; }
+  section { background: var(--panel); border: 1px solid var(--line); border-radius: var(--radius); padding: 16px; margin-bottom: 16px; }
+  textarea, input[type=text], input[type=number] {
+    width: 100%; background: var(--panel2); color: var(--text); border: 1px solid var(--line);
+    border-radius: 10px; padding: 10px 12px; font: inherit;
+  }
+  textarea { min-height: 84px; resize: vertical; }
+  textarea:focus, input:focus { outline: 2px solid var(--accent); outline-offset: -1px; }
+  .row { display: flex; gap: 10px; flex-wrap: wrap; align-items: center; margin-top: 10px; }
+  .grow { flex: 1 1 200px; }
+  button, .btn {
+    appearance: none; border: 1px solid var(--line); background: var(--panel2); color: var(--text);
+    border-radius: 10px; padding: 9px 14px; font: inherit; cursor: pointer; text-decoration: none; display: inline-flex; align-items: center; gap: 6px;
+  }
+  button:hover, .btn:hover { border-color: var(--muted); }
+  button.primary, .btn.primary { background: var(--accent); color: var(--accent-ink); border-color: var(--accent); font-weight: 600; }
+  button:disabled { opacity: .5; cursor: default; }
+  .seg { display: inline-flex; border: 1px solid var(--line); border-radius: 10px; overflow: hidden; }
+  .seg button { border: 0; border-radius: 0; background: transparent; padding: 8px 12px; }
+  .seg button.on { background: var(--panel2); color: var(--accent); font-weight: 600; }
+  label.small { color: var(--muted); font-size: 13px; display: inline-flex; align-items: center; gap: 6px; }
+  label.small input { width: 72px; padding: 6px 8px; }
+  .drop { margin-top: 10px; border: 2px dashed var(--line); border-radius: 12px; padding: 18px; text-align: center; color: var(--muted); cursor: pointer; }
+  .drop.over { border-color: var(--accent); color: var(--text); }
+  #log { list-style: none; padding: 0; margin: 10px 0 0; font-size: 13px; }
+  #log li { padding: 4px 0; color: var(--muted); word-break: break-all; }
+  #log li.ok { color: var(--accent); } #log li.err { color: var(--err); }
+  .grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(140px, 1fr)); gap: 12px; }
+  .card { background: var(--panel2); border: 1px solid var(--line); border-radius: 12px; overflow: hidden; }
+  .thumb {
+    aspect-ratio: 1; display: grid; place-items: center; position: relative;
+    background-color: #2b373e;
+    background-image: linear-gradient(45deg, #34424a 25%, transparent 25%), linear-gradient(-45deg, #34424a 25%, transparent 25%),
+      linear-gradient(45deg, transparent 75%, #34424a 75%), linear-gradient(-45deg, transparent 75%, #34424a 75%);
+    background-size: 16px 16px; background-position: 0 0, 0 8px, 8px -8px, -8px 0;
+  }
+  .thumb img { width: 100%; height: 100%; object-fit: contain; }
+  .badge { position: absolute; top: 6px; left: 6px; background: rgba(0,0,0,.65); font-size: 11px; padding: 2px 6px; border-radius: 6px; }
+  .card .bar { display: flex; flex-wrap: wrap; gap: 4px; padding: 6px; }
+  .card .bar button { flex: 1; justify-content: center; padding: 4px 0; font-size: 13px; }
+  .card select { flex: 1 1 100%; background: var(--panel); color: var(--text); border: 1px solid var(--line); border-radius: 8px; font-size: 13px; padding: 4px; }
+  .empty { color: var(--muted); text-align: center; padding: 24px; }
+  .pack { display: flex; align-items: center; gap: 12px; padding: 10px 0; border-top: 1px solid var(--line); flex-wrap: wrap; }
+  .pack:first-child { border-top: 0; }
+  .pack .info { flex: 1 1 200px; }
+  .pack .info small { color: var(--muted); display: block; }
+  .pack .warn { color: var(--warn); }
+  .note { color: var(--muted); font-size: 13px; }
+  .note b { color: var(--text); }
+  details summary { cursor: pointer; font-weight: 600; }
+  details ol { padding-left: 20px; } details li { margin: 4px 0; }
+  .spin { display: inline-block; width: 12px; height: 12px; border: 2px solid currentColor; border-right-color: transparent; border-radius: 50%; animation: s 0.8s linear infinite; }
+  @keyframes s { to { transform: rotate(360deg); } }
+  .count { color: var(--muted); font-weight: 400; }
+</style>
+</head>
+<body>
+<main>
+  <header>
+    <div class="logo">🎨</div>
+    <div>
+      <h1>Sticker Pack Maker</h1>
+      <p>Links o archivos → paquete de stickers para WhatsApp. Sin bots, sin riesgo para tu número.</p>
+    </div>
+  </header>
+
+  <section>
+    <h2>1 · Agregar stickers</h2>
+    <textarea id="links" placeholder="Pegá uno o varios links (uno por línea)&#10;Ej: https://x.com/usuario/status/1234567890&#10;    https://i.imgur.com/abc.gif"></textarea>
+
+    <div id="drop" class="drop">📁 Tocá para elegir fotos, GIFs o videos — o arrastralos acá</div>
+    <input id="file" type="file" accept="image/*,video/*" multiple hidden>
+
+    <div class="row">
+      <div class="seg" id="mode">
+        <button data-mode="fit" class="on" title="Entra completa, el sobrante queda transparente">Ajustar</button>
+        <button data-mode="crop" title="Recorta para llenar el cuadrado">Recortar</button>
+        <button data-mode="stretch" title="Estira a cuadrado">Estirar</button>
+      </div>
+      <label class="small">Videos: empezar en <input id="start" type="number" min="0" step="0.5" value="0"> s</label>
+      <span class="grow"></span>
+      <button class="primary" id="add">Agregar</button>
+    </div>
+    <ul id="log"></ul>
+  </section>
+
+  <section>
+    <h2>2 · Tus stickers <span class="count" id="count"></span></h2>
+    <div id="grid" class="grid"></div>
+  </section>
+
+  <section>
+    <h2>3 · Descargar el paquete</h2>
+    <div class="row" style="margin-top:0">
+      <input type="text" id="title" class="grow" placeholder="Nombre del paquete">
+      <input type="text" id="author" class="grow" placeholder="Autor">
+    </div>
+    <div id="packs" style="margin-top:12px"></div>
+    <div class="row">
+      <a class="btn" id="loose" href="/api/sueltos">⬇️ Imágenes sueltas (.zip)</a>
+      <span class="grow"></span>
+      <button id="clear">🗑️ Vaciar todo</button>
+    </div>
+    <p class="note">WhatsApp exige <b>entre 3 y 30 stickers por paquete</b> y no deja mezclar estáticos con animados, así que se arman paquetes separados automáticamente.</p>
+  </section>
+
+  <section>
+    <details>
+      <summary>¿Cómo lo paso a WhatsApp?</summary>
+      <ol>
+        <li>Instalá <b>Sticker Maker</b> (de Viko &amp; Co.) en el celular — en iPhone se llama <b>Sticker Maker Studio</b>.</li>
+        <li>Abrí esta página <b>desde el celular</b> (la dirección aparece en la ventana negra del programa) y tocá <b>Descargar .wastickers</b>.</li>
+        <li>Abrí el archivo descargado (desde Descargas o la app Archivos) y elegí <b>Sticker Maker</b>.</li>
+        <li>En Sticker Maker abrí el paquete y tocá <b>Agregar a WhatsApp</b>.</li>
+      </ol>
+      <p class="note">Si el .wastickers no se importa, bajá las <b>imágenes sueltas</b> y agregalas a mano en Sticker Maker (crear paquete → agregar desde la galería). Más detalles en GUIA.md.</p>
+    </details>
+  </section>
+</main>
+
+<script>
+const $ = (s) => document.querySelector(s);
+let mode = 'fit';
+let state = { stickers: [], packs: [], settings: {} };
+
+const api = async (url, opts = {}) => {
+  const r = await fetch(url, opts);
+  const j = await r.json().catch(() => ({}));
+  if (!r.ok) throw new Error(j.error || 'Error ' + r.status);
+  return j;
+};
+
+function logLine(text, cls = '') {
+  const li = document.createElement('li');
+  li.className = cls;
+  li.innerHTML = text;
+  $('#log').prepend(li);
+  return li;
+}
+const esc = (s) => String(s).replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
+
+function render() {
+  const { stickers, packs, settings } = state;
+  $('#count').textContent = stickers.length ? `(${stickers.length})` : '';
+  if (document.activeElement !== $('#title')) $('#title').value = settings.title || '';
+  if (document.activeElement !== $('#author')) $('#author').value = settings.author || '';
+
+  $('#grid').innerHTML = stickers.length ? '' : '<div class="empty" style="grid-column:1/-1">Todavía no hay stickers. Agregá links o archivos arriba.</div>';
+  stickers.forEach((s, i) => {
+    const el = document.createElement('div');
+    el.className = 'card';
+    el.innerHTML = `
+      <div class="thumb"><img src="${s.url}" alt="" loading="lazy"><span class="badge">${s.animated ? 'GIF · ' : ''}${s.kb} KB</span></div>
+      <div class="bar">
+        <select data-a="mode" title="Encaje">
+          <option value="fit" ${s.mode === 'fit' ? 'selected' : ''}>Ajustar</option>
+          <option value="crop" ${s.mode === 'crop' ? 'selected' : ''}>Recortar</option>
+          <option value="stretch" ${s.mode === 'stretch' ? 'selected' : ''}>Estirar</option>
+        </select>
+        <button data-a="left" title="Mover antes" ${i === 0 ? 'disabled' : ''}>◀</button>
+        <button data-a="right" title="Mover después" ${i === stickers.length - 1 ? 'disabled' : ''}>▶</button>
+        <button data-a="del" title="Borrar">🗑</button>
+      </div>`;
+    el.querySelector('[data-a=del]').onclick = async () => { state = await api(`/api/stickers/${s.id}`, { method: 'DELETE' }); render(); };
+    el.querySelector('[data-a=left]').onclick = () => move(s.id, -1);
+    el.querySelector('[data-a=right]').onclick = () => move(s.id, 1);
+    el.querySelector('[data-a=mode]').onchange = async (e) => {
+      el.querySelector('.thumb').style.opacity = .4;
+      try {
+        state = await api(`/api/stickers/${s.id}`, { method: 'PATCH', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ mode: e.target.value }) });
+      } catch (err) { logLine('⚠️ ' + esc(err.message), 'err'); }
+      render();
+    };
+    $('#grid').append(el);
+  });
+
+  $('#packs').innerHTML = packs.length ? '' : '<div class="note">Cuando agregues stickers, acá aparecen los paquetes para descargar.</div>';
+  packs.forEach((p) => {
+    const el = document.createElement('div');
+    el.className = 'pack';
+    el.innerHTML = `
+      <div class="info"><b>${esc(p.title)}</b>
+        <small>${p.count} sticker${p.count === 1 ? '' : 's'} ${p.animated ? 'animados' : 'estáticos'}
+        ${p.ok ? '' : `<span class="warn">· faltan ${3 - p.count} para poder armar el paquete</span>`}</small>
+      </div>
+      ${p.ok ? `<a class="btn primary" href="/api/pack/${p.index}">⬇️ Descargar .wastickers</a>` : '<button disabled>⬇️ Descargar .wastickers</button>'}`;
+    $('#packs').append(el);
+  });
+  $('#loose').style.display = stickers.length ? '' : 'none';
+}
+
+async function move(id, dir) {
+  state = await api('/api/move', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ id, dir }) });
+  render();
+}
+
+async function addLinks() {
+  const links = $('#links').value.split(/\s+/).map((s) => s.trim()).filter(Boolean);
+  if (!links.length) return;
+  $('#links').value = '';
+  for (const link of links) {
+    const li = logLine(`<span class="spin"></span> ${esc(link)}`);
+    try {
+      const r = await api('/api/link', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ url: link, mode, start: $('#start').value }) });
+      state = r;
+      li.className = 'ok';
+      li.textContent = `✅ ${r.added.length} sticker${r.added.length === 1 ? '' : 's'} de ${link}` + (r.errors?.length ? ` (${r.errors.length} con error)` : '');
+      render();
+    } catch (e) {
+      li.className = 'err';
+      li.textContent = `⚠️ ${link}: ${e.message}`;
+    }
+  }
+}
+
+async function addFiles(files) {
+  for (const f of files) {
+    const li = logLine(`<span class="spin"></span> ${esc(f.name)}`);
+    try {
+      const r = await api(`/api/upload?mode=${mode}&start=${encodeURIComponent($('#start').value)}`, {
+        method: 'POST', headers: { 'x-filename': encodeURIComponent(f.name) }, body: f,
+      });
+      state = r;
+      li.className = 'ok';
+      li.textContent = `✅ ${f.name}`;
+      render();
+    } catch (e) {
+      li.className = 'err';
+      li.textContent = `⚠️ ${f.name}: ${e.message}`;
+    }
+  }
+}
+
+$('#add').onclick = async () => {
+  $('#add').disabled = true;
+  try { await addLinks(); } finally { $('#add').disabled = false; }
+};
+$('#links').addEventListener('keydown', (e) => { if (e.key === 'Enter' && (e.ctrlKey || e.metaKey)) $('#add').click(); });
+$('#mode').onclick = (e) => {
+  const b = e.target.closest('button'); if (!b) return;
+  mode = b.dataset.mode;
+  document.querySelectorAll('#mode button').forEach((x) => x.classList.toggle('on', x === b));
+};
+$('#drop').onclick = () => $('#file').click();
+$('#file').onchange = (e) => { addFiles([...e.target.files]); e.target.value = ''; };
+['dragenter', 'dragover'].forEach((ev) => $('#drop').addEventListener(ev, (e) => { e.preventDefault(); $('#drop').classList.add('over'); }));
+['dragleave', 'drop'].forEach((ev) => $('#drop').addEventListener(ev, (e) => { e.preventDefault(); $('#drop').classList.remove('over'); }));
+$('#drop').addEventListener('drop', (e) => addFiles([...e.dataTransfer.files]));
+document.addEventListener('paste', (e) => {
+  const files = [...(e.clipboardData?.files || [])];
+  if (files.length) { e.preventDefault(); addFiles(files); }
+});
+
+const saveSettings = async () => {
+  state = await api('/api/settings', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ title: $('#title').value, author: $('#author').value }) });
+  render();
+};
+$('#title').onchange = saveSettings;
+$('#author').onchange = saveSettings;
+$('#clear').onclick = async () => {
+  if (!confirm('¿Borrar todos los stickers?')) return;
+  state = await api('/api/clear', { method: 'POST' });
+  render();
+};
+
+api('/api/state').then((s) => {
+  state = s; render();
+  if (!s.ytdlp) logLine('ℹ️ yt-dlp no está instalado: funcionan links de X/Twitter, links directos a imágenes/GIFs y archivos. Para TikTok, Instagram, Reddit, etc. ver GUIA.md.');
+});
+</script>
+</body>
+</html>

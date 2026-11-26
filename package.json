@@ -1,0 +1,13 @@
+{
+  "name": "sticker-pack-maker",
+  "version": "1.0.0",
+  "description": "Crea paquetes de stickers para WhatsApp (.wastickers) a partir de links o archivos, sin conectar ningún bot a WhatsApp",
+  "type": "module",
+  "scripts": {
+    "start": "node src/server.js"
+  },
+  "engines": {
+    "node": ">=20"
+  },
+  "dependencies": {}
+}
