@@ -75,6 +75,19 @@ export function run(cmd, args, { capture = false } = {}) {
   });
 }
 
+/** "-ss" solo cuando hace falta: algunas versiones de ffmpeg no generan nada si se usa sobre una foto */
+const seek = (start) => (Number(start) > 0 ? ['-ss', String(Number(start))] : []);
+
+/** Corre ffmpeg y devuelve el archivo generado; si ffmpeg no escribió nada, da un error claro */
+async function ffmpegTo(out, args) {
+  await run('ffmpeg', [...args, out]);
+  try {
+    return await fs.readFile(out);
+  } catch {
+    throw new Error('ffmpeg terminó pero no generó el archivo (probá con otra imagen o mandame la versión de ffmpeg)');
+  }
+}
+
 async function withTmp(fn) {
   const dir = await fs.mkdtemp(path.join(os.tmpdir(), 'stickers-'));
   try {
@@ -117,10 +130,8 @@ export async function isAnimated(file) {
 export async function toStaticSticker(file, { mode = 'fit' } = {}) {
   return withTmp(async (tmp) => {
     // 1) PNG a todo color
-    const full = tmp('.png');
-    await run('ffmpeg', ['-y', '-i', file, '-vf', scaleFilter(mode), '-frames:v', '1',
-      '-c:v', 'png', '-compression_level', '9', full]);
-    let buf = await fs.readFile(full);
+    let buf = await ffmpegTo(tmp('.png'), ['-y', '-i', file, '-vf', scaleFilter(mode), '-frames:v', '1',
+      '-c:v', 'png', '-compression_level', '9']);
     if (buf.length <= LIMITS.staticKB * 1024) return buf;
 
     // 2) Si pesa mucho, reducimos la paleta de colores (manteniendo la transparencia)
@@ -128,11 +139,9 @@ export async function toStaticSticker(file, { mode = 'fit' } = {}) {
       [256, 'sierra2_4a'], [128, 'sierra2_4a'], [256, 'none'], [96, 'none'], [48, 'none'], [24, 'none'], [12, 'none'], [6, 'none'],
     ];
     for (const [colors, dither] of attempts) {
-      const out = tmp('.png');
-      await run('ffmpeg', ['-y', '-i', file, '-filter_complex',
+      buf = await ffmpegTo(tmp('.png'), ['-y', '-i', file, '-filter_complex',
         `${scaleFilter(mode)},split[a][b];[a]palettegen=max_colors=${colors}:reserve_transparent=1:stats_mode=full[p];[b][p]paletteuse=dither=${dither}:alpha_threshold=128`,
-        '-frames:v', '1', '-c:v', 'png', '-compression_level', '9', out]);
-      buf = await fs.readFile(out);
+        '-frames:v', '1', '-c:v', 'png', '-compression_level', '9']);
       if (buf.length <= LIMITS.staticKB * 1024) return buf;
     }
     throw new Error('No pude dejar la imagen por debajo de 100 KB');
@@ -142,7 +151,6 @@ export async function toStaticSticker(file, { mode = 'fit' } = {}) {
 /** GIF / video -> WebP animado 512x512 < 500 KB */
 export async function toAnimatedSticker(file, { mode = 'fit', start = 0, duration = LIMITS.maxSeconds } = {}) {
   const dur = Math.max(0.5, Math.min(Number(duration) || LIMITS.maxSeconds, LIMITS.maxSeconds));
-  const ss = Math.max(0, Number(start) || 0);
   return withTmp(async (tmp) => {
     const attempts = [
       { fps: 15, q: 70, d: dur },
@@ -153,12 +161,10 @@ export async function toAnimatedSticker(file, { mode = 'fit', start = 0, duratio
       { fps: 8, q: 5, d: Math.min(dur, 3) },
     ];
     for (const a of attempts) {
-      const out = tmp('.webp');
-      await run('ffmpeg', ['-y', '-ss', String(ss), '-t', String(a.d), '-i', file,
+      const buf = await ffmpegTo(tmp('.webp'), ['-y', ...seek(start), '-t', String(a.d), '-i', file,
         '-vf', `fps=${a.fps},${scaleFilter(mode)}`,
         '-c:v', 'libwebp', '-lossless', '0', '-q:v', String(a.q), '-compression_level', '6',
-        '-loop', '0', '-an', '-fps_mode', 'passthrough', out]);
-      const buf = await fs.readFile(out);
+        '-loop', '0', '-an', '-fps_mode', 'passthrough']);
       if (buf.length > 0 && buf.length <= LIMITS.animatedKB * 1024) return buf;
     }
     throw new Error('No pude dejar el GIF por debajo de 500 KB (probá con un fragmento más corto)');
@@ -166,19 +172,43 @@ export async function toAnimatedSticker(file, { mode = 'fit', start = 0, duratio
 }
 
 /**
- * Ícono del pack: PNG 96x96 < 50 KB a partir del primer cuadro.
- * (Se genera desde el archivo ORIGINAL porque ffmpeg no sabe leer WebP animados.)
+ * Imagen fija -> WebP "animado" de 2 cuadros que se ve igual que la foto.
+ * Sirve para meter estáticos en un paquete animado (WhatsApp no deja mezclar tipos en un paquete).
+ * El 2º cuadro tiene un píxel de la esquina casi invisible, para que no se fusione con el 1º.
+ */
+export async function toStillAsAnimated(file, { mode = 'fit' } = {}) {
+  return withTmp(async (tmp) => {
+    for (const q of [85, 70, 50, 30]) {
+      const buf = await ffmpegTo(tmp('.webp'), ['-y', '-loop', '1', '-t', '2', '-i', file,
+        '-vf', `fps=1,${scaleFilter(mode)},drawbox=x=0:y=0:w=1:h=1:color=white@0.03:t=fill:enable='gte(n,1)'`,
+        '-frames:v', '2', '-c:v', 'libwebp', '-lossless', '0', '-q:v', String(q), '-compression_level', '6',
+        '-loop', '0', '-an']);
+      if (buf.length <= LIMITS.animatedKB * 1024) return buf;
+    }
+    throw new Error('No pude convertir la imagen a sticker animado');
+  });
+}
+
+/** Cantidad de cuadros de un WebP (cuenta los bloques ANMF; 1 si no es animado) */
+export function webpFrameCount(buf) {
+  let n = 0;
+  for (let i = buf.indexOf('ANMF'); i !== -1; i = buf.indexOf('ANMF', i + 4)) n++;
+  return n || 1;
+}
+
+/**
+ * Ícono del pack: PNG 96x96 < 50 KB.
+ * Para animados se usa el archivo ORIGINAL (ffmpeg no sabe leer WebP animados);
+ * para estáticos, el PNG del sticker ya generado.
  */
 export async function toTrayIcon(file, { mode = 'fit', start = 0 } = {}) {
   return withTmp(async (tmp) => {
     for (const colors of [0, 128, 64]) {
-      const out = tmp('.png');
       const vf = colors
         ? `${scaleFilter(mode, 96)},split[a][b];[a]palettegen=max_colors=${colors}:reserve_transparent=1[p];[b][p]paletteuse=alpha_threshold=128`
         : scaleFilter(mode, 96);
-      await run('ffmpeg', ['-y', '-ss', String(Number(start) || 0), '-i', file, colors ? '-filter_complex' : '-vf', vf,
-        '-frames:v', '1', '-c:v', 'png', '-compression_level', '9', out]);
-      const buf = await fs.readFile(out);
+      const buf = await ffmpegTo(tmp('.png'), ['-y', ...seek(start), '-i', file, colors ? '-filter_complex' : '-vf', vf,
+        '-frames:v', '1', '-c:v', 'png', '-compression_level', '9']);
       if (buf.length <= LIMITS.trayKB * 1024) return buf;
     }
     throw new Error('No pude generar el ícono del pack');

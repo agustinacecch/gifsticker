@@ -7,7 +7,7 @@ import crypto from 'node:crypto';
 import { promises as fs, createReadStream } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import {
-  toStaticSticker, toAnimatedSticker, toTrayIcon, isAnimated, checkFfmpeg, LIMITS,
+  toStaticSticker, toAnimatedSticker, toStillAsAnimated, toTrayIcon, isAnimated, checkFfmpeg, LIMITS,
 } from './converter.js';
 import { downloadFromLink, hasYtDlp, tmpDir } from './downloader.js';
 import { createZip } from './zip.js';
@@ -24,7 +24,7 @@ const PACK_MIN = 3;
 
 // ---------------- "base de datos" en un JSON ----------------
 let stickers = [];
-let settings = { title: 'Mis stickers', author: 'Yo' };
+let settings = { title: 'Mis stickers', author: 'Yo', mix: true };
 
 async function load() {
   await fs.mkdir(ORIG, { recursive: true });
@@ -80,22 +80,28 @@ async function addFromFile(tmpFile, { origin, mode, start, duration }) {
 
 // ---------------- packs ----------------
 function computePacks() {
-  const groups = [
-    { animated: false, items: stickers.filter((s) => !s.animated) },
-    { animated: true, items: stickers.filter((s) => s.animated) },
-  ];
+  const statics = stickers.filter((s) => !s.animated);
+  const anims = stickers.filter((s) => s.animated);
+  const mixed = settings.mix && statics.length > 0 && anims.length > 0;
+  // Mezclado: un solo grupo, todo como animado (WhatsApp no deja mezclar tipos dentro de un paquete,
+  // así que las imágenes fijas se convierten a "animadas" de 2 cuadros que se ven idénticas).
+  const groups = mixed
+    ? [{ animated: true, mixed: true, items: stickers }]
+    : [{ animated: false, items: statics }, { animated: true, items: anims }];
   const packs = [];
   for (const g of groups) {
     const chunks = [];
     for (let i = 0; i < g.items.length; i += PACK_MAX) chunks.push(g.items.slice(i, i + PACK_MAX));
     chunks.forEach((items, i) => {
-      let title = settings.title + (g.animated ? ' (animados)' : '');
+      let title = settings.title + (!g.mixed && g.animated ? ' (animados)' : '');
       if (chunks.length > 1) title += ` ${i + 1}`;
       packs.push({
         index: packs.length,
         title,
         animated: g.animated,
+        mixed: !!g.mixed,
         count: items.length,
+        converted: g.animated ? items.filter((s) => !s.animated).length : 0,
         ids: items.map((s) => s.id),
         ok: items.length >= PACK_MIN,
       });
@@ -112,11 +118,18 @@ async function buildWastickers(pack) {
   const items = pack.ids.map((id) => stickers.find((s) => s.id === id)).filter(Boolean);
   const files = [];
   for (const [i, s] of items.entries()) {
-    const data = await fs.readFile(path.join(STK, s.file));
-    files.push({ name: `${String(i + 1).padStart(2, '0')}.${s.animated ? 'webp' : 'png'}`, data });
+    const n = String(i + 1).padStart(2, '0');
+    if (pack.animated && !s.animated) {
+      // imagen fija dentro de un paquete animado -> WebP de 2 cuadros
+      files.push({ name: `${n}.webp`, data: await toStillAsAnimated(path.join(ORIG, s.original), { mode: s.mode }) });
+    } else {
+      files.push({ name: `${n}.${s.animated ? 'webp' : 'png'}`, data: await fs.readFile(path.join(STK, s.file)) });
+    }
   }
   const first = items[0];
-  const tray = await toTrayIcon(path.join(ORIG, first.original), { mode: first.mode, start: first.animated ? first.start : 0 });
+  const tray = first.animated
+    ? await toTrayIcon(path.join(ORIG, first.original), { mode: first.mode, start: first.start })
+    : await toTrayIcon(path.join(STK, first.file)); // el PNG del sticker ya está en 512x512
   return createZip([
     { name: 'title.txt', data: Buffer.from(pack.title, 'utf8') },
     { name: 'author.txt', data: Buffer.from(settings.author || 'Yo', 'utf8') },
@@ -161,6 +174,18 @@ async function readBody(req, limit = 100 * 1024 * 1024) {
     chunks.push(c);
   }
   return Buffer.concat(chunks);
+}
+
+/** Para los links de descarga: si falla, mostrar una página entendible en vez de JSON */
+function sendDownloadError(req, res, status, message) {
+  if (!(req.headers.accept || '').includes('text/html')) return send(res, status, { error: message });
+  res.writeHead(status, { 'content-type': 'text/html; charset=utf-8' });
+  const esc = String(message).replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
+  res.end(`<!DOCTYPE html><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<body style="font:16px system-ui;background:#0f1418;color:#e8eef1;padding:32px;max-width:640px;margin:auto">
+<h2>⚠️ No se pudo descargar</h2><p>${esc}</p>
+<p style="color:#8da0aa">Tus stickers no se tocaron. Si el problema sigue, copiá este mensaje y pasáselo a Claude.</p>
+<p><a href="/" style="color:#25d366">← Volver</a></p></body>`);
 }
 
 function publicSticker(s) {
@@ -280,6 +305,7 @@ const server = http.createServer(async (req, res) => {
       const body = JSON.parse((await readBody(req, 1e6)).toString() || '{}');
       if (typeof body.title === 'string') settings.title = body.title.trim().slice(0, 120) || 'Mis stickers';
       if (typeof body.author === 'string') settings.author = body.author.trim().slice(0, 120) || 'Yo';
+      if (typeof body.mix === 'boolean') settings.mix = body.mix;
       await save();
       return send(res, 200, state());
     }
@@ -297,9 +323,15 @@ const server = http.createServer(async (req, res) => {
     const pk = /^\/api\/pack\/(\d+)$/.exec(p);
     if (req.method === 'GET' && pk) {
       const pack = computePacks()[Number(pk[1])];
-      if (!pack) return send(res, 404, { error: 'Ese pack no existe' });
-      if (!pack.ok) return send(res, 400, { error: `Un pack necesita al menos ${PACK_MIN} stickers` });
-      const zip = await buildWastickers(pack);
+      if (!pack) return sendDownloadError(req, res, 404, 'Ese paquete ya no existe. Volvé a la página y recargala.');
+      if (!pack.ok) return sendDownloadError(req, res, 400, `Un paquete necesita al menos ${PACK_MIN} stickers.`);
+      let zip;
+      try {
+        zip = await buildWastickers(pack);
+      } catch (e) {
+        console.error('⚠️ ', e.message);
+        return sendDownloadError(req, res, 500, e.message);
+      }
       const fname = `${safeName(pack.title)}.wastickers`;
       return send(res, 200, zip, {
         'content-type': 'application/octet-stream',
@@ -308,8 +340,13 @@ const server = http.createServer(async (req, res) => {
     }
 
     if (req.method === 'GET' && p === '/api/sueltos') {
-      if (!stickers.length) return send(res, 400, { error: 'No hay stickers' });
-      const zip = await buildLooseZip();
+      if (!stickers.length) return sendDownloadError(req, res, 400, 'No hay stickers.');
+      let zip;
+      try {
+        zip = await buildLooseZip();
+      } catch (e) {
+        return sendDownloadError(req, res, 500, e.message);
+      }
       const fname = `${safeName(settings.title)}_imagenes.zip`;
       return send(res, 200, zip, {
         'content-type': 'application/zip',

@@ -82,7 +82,7 @@ Debajo de cada sticker:
 ### Paso 8 · Nombrar el paquete
 En **"3 · Descargar el paquete"** escribí el **nombre** (ej: "Memes del grupo") y el **autor** (tu nombre).
 
-> Necesitás **al menos 3 stickers** por paquete. Los estáticos y los animados van en paquetes separados (lo exige WhatsApp). El programa los separa solo.
+> Necesitás **al menos 3 stickers** por paquete (máximo 30). Con **"Todo en un solo paquete"** activado, los fijos y los animados van juntos en el mismo paquete.
 
 ---
 

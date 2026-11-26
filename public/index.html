@@ -37,6 +37,8 @@
   .seg { display: inline-flex; border: 1px solid var(--line); border-radius: 10px; overflow: hidden; }
   .seg button { border: 0; border-radius: 0; background: transparent; padding: 8px 12px; }
   .seg button.on { background: var(--panel2); color: var(--accent); font-weight: 600; }
+  label.mix { display: flex; gap: 10px; align-items: center; margin-top: 12px; cursor: pointer; }
+  label.mix input { width: 18px; height: 18px; accent-color: var(--accent); }
   label.small { color: var(--muted); font-size: 13px; display: inline-flex; align-items: center; gap: 6px; }
   label.small input { width: 72px; padding: 6px 8px; }
   .drop { margin-top: 10px; border: 2px dashed var(--line); border-radius: 12px; padding: 18px; text-align: center; color: var(--muted); cursor: pointer; }
@@ -114,13 +116,15 @@
       <input type="text" id="title" class="grow" placeholder="Nombre del paquete">
       <input type="text" id="author" class="grow" placeholder="Autor">
     </div>
+    <label class="mix"><input type="checkbox" id="mix"> <span><b>Todo en un solo paquete</b> (mezclar estáticos y animados)</span></label>
     <div id="packs" style="margin-top:12px"></div>
     <div class="row">
       <a class="btn" id="loose" href="/api/sueltos">⬇️ Imágenes sueltas (.zip)</a>
       <span class="grow"></span>
       <button id="clear">🗑️ Vaciar todo</button>
     </div>
-    <p class="note">WhatsApp exige <b>entre 3 y 30 stickers por paquete</b> y no deja mezclar estáticos con animados, así que se arman paquetes separados automáticamente.</p>
+    <p class="note">WhatsApp exige <b>entre 3 y 30 stickers por paquete</b> (si hay más de 30, se arman varios) y no acepta paquetes con stickers de distinto tipo.
+    Para poder mezclarlos, con <b>"Todo en un solo paquete"</b> las imágenes fijas se guardan como animadas de 2 cuadros: se ven exactamente igual.</p>
   </section>
 
   <section>
@@ -163,6 +167,7 @@ function render() {
   $('#count').textContent = stickers.length ? `(${stickers.length})` : '';
   if (document.activeElement !== $('#title')) $('#title').value = settings.title || '';
   if (document.activeElement !== $('#author')) $('#author').value = settings.author || '';
+  $('#mix').checked = settings.mix !== false;
 
   $('#grid').innerHTML = stickers.length ? '' : '<div class="empty" style="grid-column:1/-1">Todavía no hay stickers. Agregá links o archivos arriba.</div>';
   stickers.forEach((s, i) => {
@@ -199,7 +204,7 @@ function render() {
     el.className = 'pack';
     el.innerHTML = `
       <div class="info"><b>${esc(p.title)}</b>
-        <small>${p.count} sticker${p.count === 1 ? '' : 's'} ${p.animated ? 'animados' : 'estáticos'}
+        <small>${p.count} sticker${p.count === 1 ? '' : 's'} ${p.mixed ? `(${p.count - p.converted} animados + ${p.converted} fijos)` : p.animated ? 'animados' : 'estáticos'}
         ${p.ok ? '' : `<span class="warn">· faltan ${3 - p.count} para poder armar el paquete</span>`}</small>
       </div>
       ${p.ok ? `<a class="btn primary" href="/api/pack/${p.index}">⬇️ Descargar .wastickers</a>` : '<button disabled>⬇️ Descargar .wastickers</button>'}`;
@@ -276,6 +281,10 @@ const saveSettings = async () => {
 };
 $('#title').onchange = saveSettings;
 $('#author').onchange = saveSettings;
+$('#mix').onchange = async () => {
+  state = await api('/api/settings', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ mix: $('#mix').checked }) });
+  render();
+};
 $('#clear').onclick = async () => {
   if (!confirm('¿Borrar todos los stickers?')) return;
   state = await api('/api/clear', { method: 'POST' });

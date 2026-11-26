@@ -198,7 +198,9 @@ En la sección **3 · Descargar el paquete**:
 
 Reglas de WhatsApp que el programa aplica solo:
 - **Entre 3 y 30 stickers por paquete.** Si tenés más de 30, se arman varios paquetes ("Memes 1", "Memes 2"…). Si tenés menos de 3, el botón queda deshabilitado hasta que agregues más.
-- **No se mezclan estáticos y animados.** Se arman paquetes separados: "Memes" y "Memes (animados)".
+- **Un paquete no puede tener stickers de distinto tipo** (fijos y animados). Hay dos opciones:
+  - **"Todo en un solo paquete"** (activado por defecto): las imágenes fijas se guardan como stickers *animados de 2 cuadros* que se ven exactamente igual que la foto. Así entran todos en el mismo paquete.
+  - Si lo desactivás, se arman dos paquetes: "Memes" (fijos) y "Memes (animados)".
 - El **ícono del paquete** se genera con el primer sticker. Si querés otro ícono, mové ese sticker al primer lugar.
 
 Botones:
@@ -297,6 +299,7 @@ Para *crear* stickers, la compu tiene que estar prendida con el programa abierto
 | "No encontré imágenes ni videos en…" | La página no ofrece la imagen directamente. Instalá yt-dlp (sección 10) o copiá la dirección de la imagen (clic derecho → *Copiar dirección de imagen*). |
 | "No pude dejar la imagen por debajo de 100 KB" | Pasa con imágenes con mucho ruido o detalle. Probá con **Ajustar** en vez de **Recortar**, o con otra versión de la imagen. |
 | "No pude dejar el GIF por debajo de 500 KB" | Elegí un fragmento más corto con **empezar en**, o un GIF más simple. |
+| Al descargar aparece "ffmpeg terminó pero no generó el archivo" | Puede ser incompatibilidad con tu versión de ffmpeg. Copiá el mensaje y pasáselo a Claude junto con el número de versión (el nombre de la carpeta `ffmpeg-X.X-…`). |
 | Subí un sticker `.webp` animado y falla | ffmpeg no lee WebP animados. Subí el GIF o video original. |
 | Sticker Maker no abre el `.wastickers` | Usá el plan B (9.4). |
 | WhatsApp dice que el paquete no es válido | Revisá que tenga al menos 3 stickers. Si persiste, usá el plan B (9.4). |
